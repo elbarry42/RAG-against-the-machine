@@ -46,3 +46,17 @@ def read(path: str) -> tuple[BM25Okapi, list[MinimalSource], list[str]]:
     with open(path, "rb") as f:
         content = pickle.load(f)
     return content
+
+
+def retrieve(
+    index: BM25Okapi, sources: list[MinimalSource], question: str, k: int = 10
+) -> list[MinimalSource]:
+    """Return the top-k chunk sources for a question, skipping zero scores."""
+    tokenized = tokenize(question)
+    scores = index.get_scores(tokenized)
+    best_numbers = scores.argsort()[::-1][:k]
+    result = []
+    for number in best_numbers:
+        if scores[number] > 0:
+            result.append(sources[number])
+    return result
