@@ -1,4 +1,8 @@
 import re
+import pickle
+from pathlib import Path
+from rank_bm25 import BM25Okapi
+from .models import MinimalSource
 
 
 def tokenize(text: str) -> list[str]:
@@ -16,15 +20,29 @@ def tokenize(text: str) -> list[str]:
     return result
 
 
-def make_index(texts: list[str]) -> dict[str, dict[int, int]]:
-    """Map each word to its count in each chunk (inverted index)."""
-    catalogue: dict[str, dict[int, int]] = {}
-    for number, text in enumerate(texts):
-        for word in tokenize(text):
-            if word not in catalogue:
-                catalogue[word] = {}
-            if number in catalogue[word]:
-                catalogue[word][number] += 1
-            else:
-                catalogue[word][number] = 1
-    return catalogue
+def build_catalogue(texts: list[str]) -> BM25Okapi:
+    """Tokenize each chunk text and build a BM25 index, one doc per chunk."""
+    tokenized_texts: list[list[str]] = []
+    for text in texts:
+        tokenized_texts.append(tokenize(text))
+    return BM25Okapi(tokenized_texts)
+
+
+def save(
+    index: BM25Okapi,
+    sources: list[MinimalSource],
+    texts: list[str],
+    path: str,
+) -> None:
+    """Pickle the BM25 index, chunk sources and texts to path."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump((index, sources, texts), f)
+
+
+def read(path: str) -> tuple[BM25Okapi, list[MinimalSource], list[str]]:
+    """Load the BM25 index, chunk sources and texts pickled at path."""
+    content: tuple[BM25Okapi, list[MinimalSource], list[str]]
+    with open(path, "rb") as f:
+        content = pickle.load(f)
+    return content
