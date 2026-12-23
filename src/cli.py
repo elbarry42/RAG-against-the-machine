@@ -2,9 +2,10 @@ from .models import (
     StudentSearchResults,
     StudentSearchResultsAndAnswer,
     MinimalSearchResults,
+    UnansweredQuestion
 )
 from .chunker import read_folder
-from .bm25 import build_catalogue, save
+from .bm25 import build_catalogue, save, read, retrieve
 
 
 class CommandLineInterface:
@@ -26,18 +27,44 @@ class CommandLineInterface:
                 f"Error: --max_chunk_size must be an integer "
                 f"between 1 and 2000, got {max_chunk_size}."
             )
-            return
+            return None
         sources, texts = read_folder(corpus_path, max_chunk_size)
         if len(sources) == 0:
             print(f"Error: no .py, .md or .txt file found in {corpus_path}.")
-            return
+            return None
         index = build_catalogue(texts)
         save(index, sources, texts, pkl_file_path)
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")
 
-    def search(self, question: str, k: int = 10) -> MinimalSearchResults:
+    def search(
+        self,
+        question: str,
+        k: int = 10,
+        pkl_file_path: str = "data/processed/catalogue.pkl",
+    ) -> MinimalSearchResults | None:
         """Return the top-k chunks for one question."""
-        print(f"print the commande {question} and param {k}")
+        if not isinstance(question, str):
+            print(f"Error: the question must be a string, got {question}")
+            return None
+        if not isinstance(k, int) or k < 1:
+            print(f"Error: k must be a positive integer, got {k}")
+            return None
+        try:
+            index, sources, _ = read(pkl_file_path)
+        except OSError as e:
+            print(
+                f"Error: cannot read the index at {pkl_file_path} ({e}). "
+                "Run the index command first."
+            )
+            return None
+        result = retrieve(index, sources, question, k)
+        identifier = UnansweredQuestion(question=question)
+        search_results = MinimalSearchResults(
+            question_id=identifier.question_id,
+            question=identifier.question,
+            retrieved_sources=result,
+        )
+        return search_results
 
     def search_dataset(
         self, dataset_path: str, save_directory: str, k: int = 10
