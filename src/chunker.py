@@ -1,3 +1,7 @@
+from pathlib import Path
+from .models import MinimalSource
+
+
 def make_pairs(
     result: list[int], text: str, max_chunk_size: int = 2000
 ) -> list[tuple[int, int]]:
@@ -52,3 +56,30 @@ def cut_python_file(
         i += len(line)
     result.append(i)
     return make_pairs(result, text, max_chunk_size)
+
+
+def read_folder(
+    folder: str, max_chunk_size: int = 2000
+) -> tuple[list[MinimalSource], list[str]]:
+    """Cut a folder's .py/.md/.txt files into chunk sources and texts."""
+    sources: list[MinimalSource] = []
+    texts: list[str] = []
+
+    for file in Path(folder).rglob("*"):
+        if file.suffix not in (".md", ".txt", ".py"):
+            continue
+        text = file.read_text(encoding="utf-8")
+        if file.suffix == ".py":
+            pairs = cut_python_file(text, max_chunk_size)
+        else:
+            pairs = cut_markdown_file(text, max_chunk_size)
+        for start, end in pairs:
+            texts.append(text[start:end])
+            sources.append(
+                MinimalSource(
+                    file_path=str(file),
+                    first_character_index=start,
+                    last_character_index=end,
+                )
+            )
+    return sources, texts
