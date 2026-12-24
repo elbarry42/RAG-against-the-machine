@@ -13,3 +13,18 @@ def calculate_iou(chunk1: MinimalSource, chunk2: MinimalSource) -> float:
     union = length_chunk1 + length_chunk2 - intersection
     iou = intersection / union
     return iou
+
+
+def calculate_recall(
+    right_sources: list[MinimalSource],
+    retrieved_sources: list[MinimalSource],
+    k: int,
+) -> float:
+    """Return the share of right sources found among the top-k retrieved."""
+    result = 0
+    for source in right_sources:
+        for chunk in retrieved_sources[:k]:
+            if calculate_iou(chunk, source) >= 0.05:
+                result += 1
+                break
+    return result / len(right_sources)
