@@ -1,11 +1,13 @@
 from tqdm import tqdm
 from pathlib import Path
 from pydantic import ValidationError
+from .evaluation import calculate_recall
 from .models import (
     StudentSearchResultsAndAnswer,
     StudentSearchResults,
     MinimalSearchResults,
     UnansweredQuestion,
+    AnsweredQuestion,
     RagDataset,
 )
 from .chunker import read_folder
@@ -137,9 +139,44 @@ class CommandLineInterface:
 
     def evaluate(
         self, student_search_results_path: str, dataset_path: str
-    ) -> str:
+    ) -> None:
         """Compute the recall@k of search results against a dataset."""
-        print(
-            f"print the commande {student_search_results_path} "
-            f"and {dataset_path}"
-        )
+        try:
+            with (
+                open(
+                    student_search_results_path, "r", encoding="utf-8"
+                ) as file1,
+                open(dataset_path, "r", encoding="utf-8") as file2,
+            ):
+                content1 = file1.read()
+                content2 = file2.read()
+                searched = StudentSearchResults.model_validate_json(content1)
+                dataset = RagDataset.model_validate_json(content2)
+        except (OSError, ValidationError) as e:
+            print(
+                "Error: cannot read the searched results "
+                f"at {student_search_results_path}."
+            )
+            print(f"Error: Cannot read the dataset at {dataset_path}.")
+            print(e)
+            return None
+
+        dictionary = {}
+        for item in searched.search_results:
+            dictionary[item.question_id] = item.retrieved_sources
+
+        for value in (1, 3, 5, 10):
+            result = 0.0
+            for data in dataset.rag_questions:
+                if not isinstance(data, AnsweredQuestion):
+                    print(
+                        f"Error: {dataset_path} has no sources, "
+                        "give an AnsweredQuestions file."
+                    )
+                    return None
+                recall = calculate_recall(
+                    data.sources, dictionary.get(data.question_id, []), value
+                )
+                result += recall
+            m = result / len(dataset.rag_questions)
+            print(f"recall@{value}: {m}")
