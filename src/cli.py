@@ -1,3 +1,4 @@
+from tqdm import tqdm
 from pathlib import Path
 from pydantic import ValidationError
 from .models import (
@@ -96,7 +97,7 @@ class CommandLineInterface:
             )
             return None
         result = []
-        for item in dataset.rag_questions:
+        for item in tqdm(dataset.rag_questions):
             retrieved_result = retrieve(
                 index,
                 sources,
@@ -111,10 +112,14 @@ class CommandLineInterface:
                 )
             )
         search_result = StudentSearchResults(search_results=result, k=k)
-        Path(save_directory).mkdir(parents=True, exist_ok=True)
         path = Path(save_directory) / Path(dataset_path).name
-        text = search_result.model_dump_json(indent=2)
-        path.write_text(text, encoding="utf-8")
+        try:
+            Path(save_directory).mkdir(parents=True, exist_ok=True)
+            text = search_result.model_dump_json(indent=2)
+            path.write_text(text, encoding="utf-8")
+        except OSError as e:
+            print(f"Error: cannot write the results to {path} ({e}).")
+            return None
         print(f"Saved student_search_results to {path}")
 
     def answer(self, question: str, k: int = 10) -> str:
