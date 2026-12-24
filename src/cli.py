@@ -1,8 +1,11 @@
+from pathlib import Path
+from pydantic import ValidationError
 from .models import (
-    StudentSearchResults,
     StudentSearchResultsAndAnswer,
+    StudentSearchResults,
     MinimalSearchResults,
-    UnansweredQuestion
+    UnansweredQuestion,
+    RagDataset,
 )
 from .chunker import read_folder
 from .bm25 import build_catalogue, save, read, retrieve
@@ -44,7 +47,7 @@ class CommandLineInterface:
     ) -> MinimalSearchResults | None:
         """Return the top-k chunks for one question."""
         if not isinstance(question, str):
-            print(f"Error: the question must be a string, got {question}")
+            print(f"Error: the question must be a o jstring, got {question}")
             return None
         if not isinstance(k, int) or k < 1:
             print(f"Error: k must be a positive integer, got {k}")
@@ -67,13 +70,52 @@ class CommandLineInterface:
         return search_results
 
     def search_dataset(
-        self, dataset_path: str, save_directory: str, k: int = 10
-    ) -> StudentSearchResults:
+        self,
+        dataset_path: str,
+        save_directory: str = "data/output/search_results",
+        pkl_file_path: str = "data/processed/catalogue.pkl",
+        k: int = 10,
+    ) -> None:
         """Search every dataset question and save the results as JSON."""
-        print(
-            f"print the commande {dataset_path} "
-            f"and {save_directory} and param {k}"
-        )
+        if not isinstance(k, int) or k < 1:
+            print(f"Error: k must be a positive integer, got {k}")
+            return None
+        try:
+            with open(dataset_path, "r", encoding="utf-8") as file:
+                content = file.read()
+                dataset = RagDataset.model_validate_json(content)
+        except (OSError, ValidationError) as e:
+            print(f"Error: cannot read the dataset at {dataset_path} ({e}).")
+            return None
+        try:
+            index, sources, _ = read(pkl_file_path)
+        except OSError as e:
+            print(
+                f"Error: cannot read the index at {pkl_file_path} ({e}). "
+                "Run the index command first."
+            )
+            return None
+        result = []
+        for item in dataset.rag_questions:
+            retrieved_result = retrieve(
+                index,
+                sources,
+                item.question,
+                k,
+            )
+            result.append(
+                MinimalSearchResults(
+                    question_id=item.question_id,
+                    question=item.question,
+                    retrieved_sources=retrieved_result,
+                )
+            )
+        search_result = StudentSearchResults(search_results=result, k=k)
+        Path(save_directory).mkdir(parents=True, exist_ok=True)
+        path = Path(save_directory) / Path(dataset_path).name
+        text = search_result.model_dump_json(indent=2)
+        path.write_text(text, encoding="utf-8")
+        print(f"Saved student_search_results to {path}")
 
     def answer(self, question: str, k: int = 10) -> str:
         """Retrieve the top-k chunks for a question and generate an answer."""
