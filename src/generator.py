@@ -26,12 +26,19 @@ def load_qwen(
 def build_prompt(question: str, texts: list[str]) -> list[dict[str, str]]:
     """Build a prompt by using the context and the question."""
     guideline = (
-        "Your task is to answer questions on code and docs on vLLM.\n"
-        "Your answers must be only from the context.\n"
-        "if you don't have the answer in the context, say 'I don't know'.\n"
-        "You must answer briefly."
+        "You are an assistant answering questions "
+        "about vLLM code and documentation.\n"
+        "Read the provided passages, "
+        "use the ones that are relevant to answer the question, "
+        "and ignore the others.\n"
+        "Only say 'I don't know' "
+        "if none of the passages relate to the question.\n"
+        "Answer briefly in a few sentences."
     )
-    joined = "\n\n".join(texts)
+    numbered_texts = []
+    for i, text in enumerate(texts, 1):
+        numbered_texts.append(f"[{i}]\n{text}")
+    joined = "\n\n".join(numbered_texts)
     context = f"Context:\n\n{joined}" "\n\n" f"Question:\n\n{question}"
     system = {"role": "system", "content": guideline}
     user = {"role": "user", "content": context}

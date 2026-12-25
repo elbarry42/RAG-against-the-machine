@@ -11,6 +11,7 @@ from .models import (
     RagDataset,
 )
 from .chunker import read_folder
+from .generator import read_chunk, load_qwen, build_prompt, generate
 from .bm25 import build_catalogue, save_catalogue, load_catalogue, retrieve
 
 
@@ -34,10 +35,12 @@ class CommandLineInterface:
                 f"between 1 and 2000, got {max_chunk_size}."
             )
             return None
+
         sources, texts = read_folder(corpus_path, max_chunk_size)
         if len(sources) == 0:
             print(f"Error: no .py, .md or .txt file found in {corpus_path}.")
             return None
+
         index = build_catalogue(texts)
         save_catalogue(index, sources, texts, pkl_file_path)
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")
@@ -50,11 +53,13 @@ class CommandLineInterface:
     ) -> MinimalSearchResults | None:
         """Return the top-k chunks for one question."""
         if not isinstance(question, str):
-            print(f"Error: the question must be a o jstring, got {question}")
+            print(f"Error: the question must be a string, got {question}")
             return None
+
         if not isinstance(k, int) or k < 1:
             print(f"Error: k must be a positive integer, got {k}")
             return None
+
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
         except OSError as e:
@@ -63,6 +68,7 @@ class CommandLineInterface:
                 "Run the index command first."
             )
             return None
+
         result = retrieve(index, sources, question, k)
         identifier = UnansweredQuestion(question=question)
         search_results = MinimalSearchResults(
@@ -70,6 +76,7 @@ class CommandLineInterface:
             question=identifier.question,
             retrieved_sources=result,
         )
+
         return search_results
 
     def search_dataset(
@@ -83,6 +90,7 @@ class CommandLineInterface:
         if not isinstance(k, int) or k < 1:
             print(f"Error: k must be a positive integer, got {k}")
             return None
+
         try:
             with open(dataset_path, "r", encoding="utf-8") as file:
                 content = file.read()
@@ -90,6 +98,7 @@ class CommandLineInterface:
         except (OSError, ValidationError) as e:
             print(f"Error: cannot read the dataset at {dataset_path} ({e}).")
             return None
+
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
         except OSError as e:
@@ -98,6 +107,7 @@ class CommandLineInterface:
                 "Run the index command first."
             )
             return None
+
         result = []
         for item in tqdm(dataset.rag_questions):
             retrieved_result = retrieve(
@@ -115,6 +125,7 @@ class CommandLineInterface:
             )
         search_result = StudentSearchResults(search_results=result, k=k)
         path = Path(save_directory) / Path(dataset_path).name
+
         try:
             Path(save_directory).mkdir(parents=True, exist_ok=True)
             text = search_result.model_dump_json(indent=2)
@@ -122,11 +133,46 @@ class CommandLineInterface:
         except OSError as e:
             print(f"Error: cannot write the results to {path} ({e}).")
             return None
+
         print(f"Saved student_search_results to {path}")
 
-    def answer(self, question: str, k: int = 10) -> str:
+    def answer(
+        self,
+        question: str,
+        pkl_file_path: str = "data/processed/catalogue.pkl",
+        k: int = 10
+    ) -> str | None:
         """Retrieve the top-k chunks for a question and generate an answer."""
-        print(f"print the commande {question} and param {k}")
+        if not isinstance(question, str):
+            print(f"Error: the question must be a string, got {question}")
+            return None
+
+        if not isinstance(k, int) or k < 1:
+            print(f"Error: k must be a positive integer, got {k}")
+            return None
+
+        try:
+            index, sources, _ = load_catalogue(pkl_file_path)
+        except OSError as e:
+            print(
+                f"Error: cannot read the index at {pkl_file_path} ({e}). "
+                "Run the index command first."
+            )
+            return None
+
+        results = retrieve(index, sources, question, k)
+        if not results:
+            print("No relevant chunk found for this question.")
+            return None
+
+        chunks_read = []
+        for result in results:
+            chunks_read.append(read_chunk(result))
+
+        tokenizer, model = load_qwen()
+        prompt_builed = build_prompt(question, chunks_read)
+        generated = generate(tokenizer, model, prompt_builed)
+        return generated
 
     def answer_dataset(
         self, student_search_results_path: str, save_directory: str
