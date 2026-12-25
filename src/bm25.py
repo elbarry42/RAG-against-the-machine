@@ -9,7 +9,9 @@ def split_words(text: str) -> list[str]:
     """Split text into lowercase words, plus the parts of snake_case names."""
     text = text.lower()
     result = []
+
     words = re.findall(r"\w+", text)
+
     for word in words:
         result.append(word)
         if "_" in word:
@@ -17,6 +19,7 @@ def split_words(text: str) -> list[str]:
             for every_word in splitted:
                 if len(every_word) > 0:
                     result.append(every_word)
+
     return result
 
 
@@ -25,6 +28,7 @@ def build_catalogue(texts: list[str]) -> BM25Okapi:
     tokenized_texts: list[list[str]] = []
     for text in texts:
         tokenized_texts.append(split_words(text))
+
     return BM25Okapi(tokenized_texts)
 
 
@@ -47,6 +51,7 @@ def load_catalogue(
     content: tuple[BM25Okapi, list[MinimalSource], list[str]]
     with open(path, "rb") as f:
         content = pickle.load(f)
+
     return content
 
 
@@ -57,8 +62,10 @@ def retrieve(
     tokenized = split_words(question)
     scores = index.get_scores(tokenized)
     best_numbers = scores.argsort()[::-1][:k]
+
     result = []
     for number in best_numbers:
         if scores[number] > 0:
             result.append(sources[number])
+
     return result

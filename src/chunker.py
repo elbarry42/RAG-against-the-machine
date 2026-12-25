@@ -10,18 +10,23 @@ def make_pairs(
     for k in range(len(result) - 1):
         start = result[k]
         end = result[k + 1]
+
         while end - start > max_chunk_size:
             find = text.rfind("\n", start, start + max_chunk_size)
+
             if find == -1:
                 cut = start + max_chunk_size
             else:
                 cut = find + 1
+
             pair = (start, cut)
             couples.append(pair)
             start = cut
+
         if end - start > 0:
             pair = (start, end)
             couples.append(pair)
+
     return couples
 
 
@@ -39,6 +44,7 @@ def cut_markdown_file(
             result.append(i)
         i += len(line)
     result.append(i)
+
     return make_pairs(result, text, max_chunk_size)
 
 
@@ -55,6 +61,7 @@ def cut_python_file(
         token = line.startswith("@")
         i += len(line)
     result.append(i)
+
     return make_pairs(result, text, max_chunk_size)
 
 
@@ -68,11 +75,14 @@ def read_folder(
     for file in Path(folder).rglob("*"):
         if file.suffix not in (".md", ".txt", ".py"):
             continue
+
         text = file.read_text(encoding="utf-8")
+
         if file.suffix == ".py":
             pairs = cut_python_file(text, max_chunk_size)
         else:
             pairs = cut_markdown_file(text, max_chunk_size)
+
         for start, end in pairs:
             texts.append(text[start:end])
             sources.append(
@@ -82,4 +92,5 @@ def read_folder(
                     last_character_index=end,
                 )
             )
+
     return sources, texts

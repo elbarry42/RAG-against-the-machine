@@ -11,6 +11,7 @@ from .models import MinimalSource
 def read_chunk(chunk: MinimalSource) -> str:
     """Return the text of a chunk."""
     text = Path(chunk.file_path).read_text(encoding="utf-8")
+
     return text[chunk.first_character_index:chunk.last_character_index]
 
 
@@ -20,6 +21,7 @@ def load_qwen(
     """Load a model's tokenizer and float32 weights for CPU use."""
     tokenizer = AutoTokenizer.from_pretrained(model_name)
     model = AutoModelForCausalLM.from_pretrained(model_name, dtype="float32")
+
     return tokenizer, model
 
 
@@ -35,13 +37,17 @@ def build_prompt(question: str, texts: list[str]) -> list[dict[str, str]]:
         "if none of the passages relate to the question.\n"
         "Answer briefly in a few sentences."
     )
+
     numbered_texts = []
     for i, text in enumerate(texts, 1):
         numbered_texts.append(f"[{i}]\n{text}")
+
     joined = "\n\n".join(numbered_texts)
     context = f"Context:\n\n{joined}" "\n\n" f"Question:\n\n{question}"
+
     system = {"role": "system", "content": guideline}
     user = {"role": "user", "content": context}
+
     return [system, user]
 
 
@@ -58,14 +64,18 @@ def generate(
         add_generation_prompt=True,
         enable_thinking=False,
     )
+
     inputs = tokenizer(prompt_text, return_tensors="pt")
     outputs = model.generate(
         **inputs, do_sample=False, max_new_tokens=max_new_tokens
     )
+
     input_length = inputs["input_ids"].shape[1]
     response = tokenizer.decode(
         outputs[0][input_length:], skip_special_tokens=True
     )
+
     if not isinstance(response, str):
         return ""
+
     return response

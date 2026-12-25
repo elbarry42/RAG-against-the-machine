@@ -8,6 +8,7 @@ from .models import (
     MinimalSearchResults,
     UnansweredQuestion,
     AnsweredQuestion,
+    MinimalAnswer,
     RagDataset,
 )
 from .chunker import read_folder
@@ -37,12 +38,14 @@ class CommandLineInterface:
             return None
 
         sources, texts = read_folder(corpus_path, max_chunk_size)
+
         if len(sources) == 0:
             print(f"Error: no .py, .md or .txt file found in {corpus_path}.")
             return None
 
         index = build_catalogue(texts)
         save_catalogue(index, sources, texts, pkl_file_path)
+
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")
 
     def search(
@@ -70,7 +73,9 @@ class CommandLineInterface:
             return None
 
         result = retrieve(index, sources, question, k)
+
         identifier = UnansweredQuestion(question=question)
+
         search_results = MinimalSearchResults(
             question_id=identifier.question_id,
             question=identifier.question,
@@ -123,6 +128,7 @@ class CommandLineInterface:
                     retrieved_sources=retrieved_result,
                 )
             )
+
         search_result = StudentSearchResults(search_results=result, k=k)
         path = Path(save_directory) / Path(dataset_path).name
 
@@ -140,7 +146,7 @@ class CommandLineInterface:
         self,
         question: str,
         pkl_file_path: str = "data/processed/catalogue.pkl",
-        k: int = 10
+        k: int = 10,
     ) -> str | None:
         """Retrieve the top-k chunks for a question and generate an answer."""
         if not isinstance(question, str):
@@ -170,18 +176,67 @@ class CommandLineInterface:
             chunks_read.append(read_chunk(result))
 
         tokenizer, model = load_qwen()
-        prompt_builed = build_prompt(question, chunks_read)
-        generated = generate(tokenizer, model, prompt_builed)
+
+        prompt_built = build_prompt(question, chunks_read)
+        generated = generate(tokenizer, model, prompt_built)
+
         return generated
 
     def answer_dataset(
-        self, student_search_results_path: str, save_directory: str
-    ) -> StudentSearchResultsAndAnswer:
+        self,
+        student_search_results_path: str,
+        save_directory: str = (
+            "data/output/search_results_and_answer/UnansweredQuestions"
+        ),
+    ) -> None:
         """Generate an answer for each question of a search results file."""
-        print(
-            f"print the commande {student_search_results_path} "
-            f"and {save_directory}"
+        try:
+            with open(
+                student_search_results_path, "r", encoding="utf-8"
+            ) as file:
+                content = file.read()
+                searched = StudentSearchResults.model_validate_json(content)
+        except (OSError, ValidationError) as e:
+            print(
+                "Error: cannot read searched results "
+                f"at {student_search_results_path} ({e})."
+            )
+            return None
+
+        tokenizer, model = load_qwen()
+
+        answers = []
+        for search in tqdm(searched.search_results):
+            chunks_read = []
+            for item in search.retrieved_sources:
+                chunks_read.append(read_chunk(item))
+
+            prompt_built = build_prompt(search.question, chunks_read)
+
+            generated = generate(tokenizer, model, prompt_built)
+            answers.append(
+                MinimalAnswer(
+                    question_id=search.question_id,
+                    question=search.question,
+                    retrieved_sources=search.retrieved_sources,
+                    answer=generated,
+                )
+            )
+
+        final_results = StudentSearchResultsAndAnswer(
+            search_results=answers, k=searched.k
         )
+
+        path = Path(save_directory) / Path(student_search_results_path).name
+        try:
+            Path(save_directory).mkdir(parents=True, exist_ok=True)
+            text = final_results.model_dump_json(indent=2)
+            path.write_text(text, encoding="utf-8")
+        except OSError as e:
+            print(f"Error: cannot write the results to {path} ({e}).")
+            return None
+
+        print(f"Saved student_search_results_and_answer to {path}")
 
     def evaluate(
         self, student_search_results_path: str, dataset_path: str
