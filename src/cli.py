@@ -43,7 +43,7 @@ class CommandLineInterface:
             print(f"Error: no .py, .md or .txt file found in {corpus_path}.")
             return None
 
-        index = build_catalogue(texts)
+        index = build_catalogue(texts, sources)
         save_catalogue(index, sources, texts, pkl_file_path)
 
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")

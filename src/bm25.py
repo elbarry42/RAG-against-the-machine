@@ -23,11 +23,14 @@ def split_words(text: str) -> list[str]:
     return result
 
 
-def build_catalogue(texts: list[str]) -> BM25Okapi:
-    """Tokenize each chunk text and build a BM25 index, one doc per chunk."""
+def build_catalogue(
+    texts: list[str], sources: list[MinimalSource]
+) -> BM25Okapi:
+    """Build a BM25 index from each chunk's words plus its file path."""
     tokenized_texts: list[list[str]] = []
-    for text in texts:
-        tokenized_texts.append(split_words(text))
+    for text, source in zip(texts, sources):
+        words = split_words(text) + split_words(source.file_path)
+        tokenized_texts.append(words)
 
     return BM25Okapi(tokenized_texts)
 
