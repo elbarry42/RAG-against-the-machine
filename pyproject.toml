@@ -8,7 +8,9 @@ dependencies = [
     "fire>=0.7.1",
     "pydantic>=2.14.4",
     "rank-bm25>=0.2.2",
+    "torch>=2.14.1",
     "tqdm>=4.70.1",
+    "transformers>=5.20.2",
 ]
 
 [dependency-groups]
@@ -21,3 +23,11 @@ exclude = [
     "^.venv/",
     "^data/",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
