@@ -11,7 +11,7 @@ from .models import (
     RagDataset,
 )
 from .chunker import read_folder
-from .bm25 import build_catalogue, save, read, retrieve
+from .bm25 import build_catalogue, save_catalogue, load_catalogue, retrieve
 
 
 class CommandLineInterface:
@@ -39,7 +39,7 @@ class CommandLineInterface:
             print(f"Error: no .py, .md or .txt file found in {corpus_path}.")
             return None
         index = build_catalogue(texts)
-        save(index, sources, texts, pkl_file_path)
+        save_catalogue(index, sources, texts, pkl_file_path)
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")
 
     def search(
@@ -56,7 +56,7 @@ class CommandLineInterface:
             print(f"Error: k must be a positive integer, got {k}")
             return None
         try:
-            index, sources, _ = read(pkl_file_path)
+            index, sources, _ = load_catalogue(pkl_file_path)
         except OSError as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
@@ -91,7 +91,7 @@ class CommandLineInterface:
             print(f"Error: cannot read the dataset at {dataset_path} ({e}).")
             return None
         try:
-            index, sources, _ = read(pkl_file_path)
+            index, sources, _ = load_catalogue(pkl_file_path)
         except OSError as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "

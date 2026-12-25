@@ -5,7 +5,7 @@ from rank_bm25 import BM25Okapi
 from .models import MinimalSource
 
 
-def tokenize(text: str) -> list[str]:
+def split_words(text: str) -> list[str]:
     """Split text into lowercase words, plus the parts of snake_case names."""
     text = text.lower()
     result = []
@@ -24,11 +24,11 @@ def build_catalogue(texts: list[str]) -> BM25Okapi:
     """Tokenize each chunk text and build a BM25 index, one doc per chunk."""
     tokenized_texts: list[list[str]] = []
     for text in texts:
-        tokenized_texts.append(tokenize(text))
+        tokenized_texts.append(split_words(text))
     return BM25Okapi(tokenized_texts)
 
 
-def save(
+def save_catalogue(
     index: BM25Okapi,
     sources: list[MinimalSource],
     texts: list[str],
@@ -40,7 +40,9 @@ def save(
         pickle.dump((index, sources, texts), f)
 
 
-def read(path: str) -> tuple[BM25Okapi, list[MinimalSource], list[str]]:
+def load_catalogue(
+    path: str,
+) -> tuple[BM25Okapi, list[MinimalSource], list[str]]:
     """Load the BM25 index, chunk sources and texts pickled at path."""
     content: tuple[BM25Okapi, list[MinimalSource], list[str]]
     with open(path, "rb") as f:
@@ -52,7 +54,7 @@ def retrieve(
     index: BM25Okapi, sources: list[MinimalSource], question: str, k: int = 10
 ) -> list[MinimalSource]:
     """Return the top-k chunk sources for a question, skipping zero scores."""
-    tokenized = tokenize(question)
+    tokenized = split_words(question)
     scores = index.get_scores(tokenized)
     best_numbers = scores.argsort()[::-1][:k]
     result = []
