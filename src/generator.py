@@ -59,7 +59,9 @@ def generate(
         enable_thinking=False,
     )
     inputs = tokenizer(prompt_text, return_tensors="pt")
-    outputs = model.generate(**inputs, max_new_tokens=max_new_tokens)
+    outputs = model.generate(
+        **inputs, do_sample=False, max_new_tokens=max_new_tokens
+    )
     input_length = inputs["input_ids"].shape[1]
     response = tokenizer.decode(
         outputs[0][input_length:], skip_special_tokens=True
