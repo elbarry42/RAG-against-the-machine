@@ -4,6 +4,15 @@ from pathlib import Path
 from rank_bm25 import BM25Okapi
 from .models import MinimalSource
 
+WORDS = (
+    "a an the is are was were be been being of to in on for with by at from "
+    "as and or not this that these those it its what which who whom how why "
+    "when where does do did can could should would will shall may might must "
+    "i you we they he she my your our their me us them there here into about "
+    "than then so if but any all some such use used using"
+)
+STOP_WORDS = WORDS.split()
+
 
 def split_words(text: str) -> list[str]:
     """Split text into lowercase words, plus the parts of snake_case names."""
@@ -62,8 +71,15 @@ def retrieve(
     index: BM25Okapi, sources: list[MinimalSource], question: str, k: int = 10
 ) -> list[MinimalSource]:
     """Return the top-k chunk sources for a question, skipping zero scores."""
-    tokenized = split_words(question)
-    scores = index.get_scores(tokenized)
+    tokenizeds = split_words(question)
+
+    new_list = []
+    for tokenized in tokenizeds:
+        if tokenized in STOP_WORDS:
+            continue
+        new_list.append(tokenized)
+
+    scores = index.get_scores(new_list)
     best_numbers = scores.argsort()[::-1][:k]
 
     result = []
