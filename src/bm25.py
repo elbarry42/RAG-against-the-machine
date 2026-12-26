@@ -1,5 +1,6 @@
 import re
 import pickle
+from tqdm import tqdm
 from pathlib import Path
 from rank_bm25 import BM25Okapi
 from .models import MinimalSource
@@ -37,7 +38,7 @@ def build_catalogue(
 ) -> BM25Okapi:
     """Build a BM25 index from each chunk's words plus its file path."""
     tokenized_texts: list[list[str]] = []
-    for text, source in zip(texts, sources):
+    for text, source in tqdm(zip(texts, sources), total=len(sources)):
         words = split_words(text) + split_words(source.file_path)
         tokenized_texts.append(words)
 
