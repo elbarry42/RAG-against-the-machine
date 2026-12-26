@@ -75,6 +75,28 @@ uv run python -m src <command> [options]
 | `make lint` | `flake8` + `mypy` with the options required by the subject |
 | `make lint-strict` | `flake8` + `mypy --strict` |
 
+## Project structure
+
+```text
+.
+├── data/                      # not versioned (corpus, datasets, index, outputs)
+├── src/
+│   ├── __init__.py
+│   ├── __main__.py            # entry point: Fire(CommandLineInterface())
+│   ├── cli.py                 # the six commands
+│   ├── models.py              # the 8 Pydantic models
+│   ├── chunker.py             # reading and chunking the corpus
+│   ├── bm25.py                # tokenization, BM25 index, retrieval
+│   ├── generator.py           # prompt building and answer generation
+│   └── evaluation.py          # IoU and recall@k
+├── .flake8
+├── .gitignore
+├── Makefile
+├── README.md
+├── pyproject.toml
+└── uv.lock
+```
+
 ## System architecture
 
 The code is split by role into six modules in `src/`:
