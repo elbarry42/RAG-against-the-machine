@@ -173,8 +173,15 @@ class CommandLineInterface:
             return None
 
         chunks_read = []
-        for result in results:
-            chunks_read.append(read_chunk(result))
+        try:
+            for result in results:
+                chunks_read.append(read_chunk(result))
+        except OSError as e:
+            print(
+                f"Error: cannot read a chunk from the corpus ({e}). "
+                "Re-run the index command."
+            )
+            return None
 
         tokenizer, model = load_qwen()
 
@@ -210,7 +217,10 @@ class CommandLineInterface:
         for search in tqdm(searched.search_results):
             chunks_read = []
             for item in search.retrieved_sources:
-                chunks_read.append(read_chunk(item))
+                try:
+                    chunks_read.append(read_chunk(item))
+                except OSError:
+                    continue
 
             prompt_built = build_prompt(search.question, chunks_read)
 
@@ -263,6 +273,10 @@ class CommandLineInterface:
             print(e)
             return None
 
+        if not dataset.rag_questions:
+            print(f"Error: {dataset_path} contains no questions.")
+            return None
+
         dictionary = {}
         for item in searched.search_results:
             dictionary[item.question_id] = item.retrieved_sources
@@ -276,9 +290,12 @@ class CommandLineInterface:
                         "give an AnsweredQuestions file."
                     )
                     return None
+
                 recall = calculate_recall(
                     data.sources, dictionary.get(data.question_id, []), value
                 )
                 result += recall
+
             m = result / len(dataset.rag_questions)
+
             print(f"recall@{value}: {m}")
