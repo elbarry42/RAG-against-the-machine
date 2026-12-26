@@ -7,6 +7,8 @@ from transformers import (
 from pathlib import Path
 from .models import MinimalSource
 
+MAX_CHARACTERS_FOR_CONTEXT = 20000
+
 
 def read_chunk(chunk: MinimalSource) -> str:
     """Return the text of a chunk."""
@@ -26,21 +28,30 @@ def load_qwen(
 
 
 def build_prompt(question: str, texts: list[str]) -> list[dict[str, str]]:
-    """Build a prompt by using the context and the question."""
+    """Build the system and user messages, passages capped by the budget."""
     guideline = (
         "You are an assistant answering questions "
         "about vLLM code and documentation.\n"
         "Read the provided passages, "
         "use the ones that are relevant to answer the question, "
         "and ignore the others.\n"
-        "Only say 'I don't know' "
-        "if none of the passages relate to the question.\n"
-        "Answer briefly in a few sentences."
+        "If none of the passages relate to the question, "
+        "answer only: I don't know.\n"
+        "Answer in a few sentences.\n"
+        "When the passages contain an exact command, endpoint, parameter, "
+        "value or name that answers the question, copy it exactly.\n"
+        "If the answer is a command, give the complete command "
+        "with all its arguments."
     )
 
+    total = 0
     numbered_texts = []
     for i, text in enumerate(texts, 1):
-        numbered_texts.append(f"[{i}]\n{text}")
+        if total + len(text) > MAX_CHARACTERS_FOR_CONTEXT:
+            break
+        else:
+            numbered_texts.append(f"[{i}]\n{text}")
+            total += len(text)
 
     joined = "\n\n".join(numbered_texts)
     context = f"Context:\n\n{joined}" "\n\n" f"Question:\n\n{question}"
