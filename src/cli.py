@@ -1,3 +1,4 @@
+import pickle
 from tqdm import tqdm
 from pathlib import Path
 from pydantic import ValidationError
@@ -65,7 +66,7 @@ class CommandLineInterface:
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
-        except OSError as e:
+        except (OSError, EOFError, pickle.UnpicklingError) as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
                 "Run the index command first."
@@ -106,7 +107,7 @@ class CommandLineInterface:
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
-        except OSError as e:
+        except (OSError, EOFError, pickle.UnpicklingError) as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
                 "Run the index command first."
@@ -159,7 +160,7 @@ class CommandLineInterface:
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
-        except OSError as e:
+        except (OSError, EOFError, pickle.UnpicklingError) as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
                 "Run the index command first."
