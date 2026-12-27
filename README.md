@@ -2,6 +2,12 @@
 
 # RAG against the machine
 
+<div align="center">
+
+![42 Badge](https://github.com/elbarry42/elbarry42/blob/main/42_badges/rag_against_the_machinem.png)
+
+</div>
+
 ## Description
 
 This project is a **Retrieval-Augmented Generation (RAG)** system that answers questions about the source code and documentation of vLLM 0.10.1.
