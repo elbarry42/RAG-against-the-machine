@@ -57,10 +57,10 @@ uv run python -m src <command> [options]
 
 | Command | Main options (default) | What it does |
 |---|---|---|
-| `index` | `--corpus_path` (`data/raw`), `--pkl_file_path` (`data/processed/catalogue.pkl`), `--max_chunk_size` (2000, at most 2000) | Chunks the corpus, builds the BM25 index and saves it |
+| `index` | `--corpus_path` (`data/raw`), `--pkl_file_path` (`data/processed/catalogue.pkl`), `--max_chunk_size` (2000, at most 2000), `--cache_path` (`data/processed/cache.json`) | Chunks the corpus, builds the BM25 index, saves it and clears the answer cache |
 | `search` | `question`, `--k` (10), `--pkl_file_path` | Prints the top-k chunks for one question |
 | `search_dataset` | `--dataset_path`, `--k` (10), `--save_directory` (`data/output/search_results`), `--pkl_file_path` | Searches every question of a dataset and saves a `StudentSearchResults` JSON file |
-| `answer` | `question`, `--k` (10), `--pkl_file_path` | Retrieves the top-k chunks and prints Qwen's answer |
+| `answer` | `question`, `--k` (10), `--pkl_file_path`, `--cache_path` (`data/processed/cache.json`) | Retrieves the top-k chunks and prints Qwen's answer (from the cache if the same question was already asked with the same `k`) |
 | `answer_dataset` | `--student_search_results_path`, `--save_directory` (`data/output/search_results_and_answer/UnansweredQuestions`) | Answers every question of a search results file and saves a `StudentSearchResultsAndAnswer` JSON file |
 | `evaluate` | `--student_search_results_path`, `--dataset_path` | Prints recall@1, @3, @5 and @10 of a search results file against an answered dataset |
 
@@ -88,6 +88,7 @@ uv run python -m src <command> [options]
 │   ├── chunker.py             # reading and chunking the corpus
 │   ├── bm25.py                # tokenization, BM25 index, retrieval
 │   ├── generator.py           # prompt building and answer generation
+│   ├── cache.py               # answer cache (bonus)
 │   └── evaluation.py          # IoU and recall@k
 ├── .flake8
 ├── .gitignore
@@ -99,7 +100,7 @@ uv run python -m src <command> [options]
 
 ## System architecture
 
-The code is split by role into six modules in `src/`:
+The code is split by role into seven modules in `src/`:
 
 | Module | Role |
 |---|---|
@@ -108,6 +109,7 @@ The code is split by role into six modules in `src/`:
 | `bm25.py` | Tokenization, building, saving and loading the BM25 index, retrieval |
 | `generator.py` | Reads chunk texts, builds the prompt, loads Qwen and generates the answer |
 | `evaluation.py` | IoU between two spans and recall@k |
+| `cache.py` | Loads and saves the answer cache (a JSON file) and builds its keys (bonus) |
 | `cli.py` | The Fire command line interface: it validates the inputs, orchestrates the other modules and handles errors |
 
 Data flow, from raw documents to an answer:
@@ -126,6 +128,8 @@ top-k MinimalSource ──► search / search_dataset ──► StudentSearchRes
         │  read_chunk → build_prompt (≤ 20,000 characters) → generate  (generator.py)
         ▼
 answer ──► answer / answer_dataset ──► StudentSearchResultsAndAnswer JSON
+
+answer: data/processed/cache.json is checked first (bonus cache, see below)
 
 evaluate: calculate_iou + calculate_recall (evaluation.py) on a search results file
 ```
@@ -218,13 +222,46 @@ Measured on a 4-core CPU with 7.8 GB of RAM and no GPU:
 | Step | Time | Limit |
 |---|---|---|
 | `index` (whole corpus, 18,668 chunks) | about 7 s (32 s on the very first run of a fresh environment) | 300 s |
-| `search_dataset`, 2 × 100 questions | about 18 s in total | 90 s |
+| `search_dataset`, 2 × 100 questions | about 11 s in total (5 s + 6 s in the exam script) | 90 s |
 | Loading Qwen (once per command) | about 20–90 s, depending on free memory | — |
 | One answer with 10 passages | about 20–40 s | — |
+| The same `answer` again, from the cache | about 1 s of CPU, no model loading | — |
 
 ### Answer quality
 
 On a sample of 5 private docs questions whose reference chunk was retrieved, the first prompt ("answer briefly") gave 4 satisfactory answers out of 5, and the final prompt 5 out of 5. In a rehearsal of the answer exam, the three answers were on point and grounded, with one small invented detail. Qwen3-0.6B is a very small model: it can still add a plausible detail that is not in the passages.
+
+## Bonus: answer cache
+
+Generating an answer takes 30 to 90 seconds (loading Qwen, then generating). Asking the same question twice should not cost that twice.
+
+- **What is stored**: a JSON file, `data/processed/cache.json` by default (`--cache_path`), next to the index. It maps a key to the answer Qwen gave.
+- **The key**: `make_key` joins `k` and the question, for example `"10 | What is vLLM?"`. `k` is part of the key because Qwen reads `k` passages: the same question with `--k 3` gets other passages, so possibly another answer. Since decoding is greedy, the same question with the same `k` always gives the same answer, so reusing it is safe.
+- **When it is used**: `answer` checks the cache right after validating its inputs. If the key is there, it returns the stored answer immediately, without loading the index or the model. Otherwise it runs the full pipeline, then stores the new answer and saves the file.
+- **When it is cleared**: `index` deletes the cache file right after saving a new index, because the chunks may have changed (for example with another `--max_chunk_size`). If indexing stops early, the old index and its cache are both kept.
+- **Robustness**: a missing or corrupted cache file is read as an empty cache; a cache that cannot be written or deleted gives a message, never a traceback.
+
+The cache is separate from the saved index: the pickle file is required by the mandatory part, while the cache stores the **results** of questions already asked.
+
+Demo (same question twice):
+
+```
+$ time uv run python -m src answer "What HTTP endpoint is used to dynamically load a LoRA adapter in vLLM?" --k 10
+Loading weights: 100%|██████████| 311/311 [00:36<00:00]
+The HTTP endpoint used to dynamically load a LoRA adapter in vLLM is `/v1/load_lora_adapter`.
+... 1:21.47 total
+
+$ time uv run python -m src answer "What HTTP endpoint is used to dynamically load a LoRA adapter in vLLM?" --k 10
+The HTTP endpoint used to dynamically load a LoRA adapter in vLLM is `/v1/load_lora_adapter`.
+... 1.15s user ... 4.968 total
+
+$ cat data/processed/cache.json
+{
+  "10 | What HTTP endpoint is used to dynamically load a LoRA adapter in vLLM?": "The HTTP endpoint used to dynamically load a LoRA adapter in vLLM is `/v1/load_lora_adapter`."
+}
+```
+
+The second run shows no "Loading weights" bar: the answer comes from the cache. Most of its wall-clock time was the machine reading Python libraries back from disk right after Qwen had filled the memory.
 
 ## Design decisions
 
@@ -234,6 +271,7 @@ On a sample of 5 private docs questions whose reference chunk was retrieved, the
 - **The full file path in the index**: it is as good as a shortened path and needs no hard-coded prefix. Words present in every path (`data`, `raw`, `vllm`) get an IDF close to zero and do not change the ranking.
 - **Stop words removed from the question only**: the index does not change (no need to re-index), and removing them from the chunks too lowered recall on private docs.
 - **Default BM25 parameters**: other values moved recall up or down by a few points depending on the dataset, which is noise rather than a real gain.
+- **Lazy import of the generator**: `generator.py` imports `transformers` and `torch`, which take about 3.5 s to load. It is imported inside `answer` and `answer_dataset` only, so `index`, `search`, `search_dataset`, `evaluate` and cached answers do not pay that time (loading `cli.py` went from 3.5 s to 0.2 s, and the exam retrieval time from 18 s to 11 s).
 - **Pickle for the index, loaded once per command**: loading takes about 0.4 s, so reloading it for each of 200 questions would cost more than a minute.
 - **Qwen in float32**: on this CPU it was faster than bfloat16 (35 s vs 66 s for one answer with 10 passages).
 - **Greedy decoding**: with sampling, the same question sometimes got "I don't know", even when the answer was in the passages. Greedy decoding also makes the answers reproducible.
@@ -311,6 +349,6 @@ Error: k must be a positive integer, got 0
 An AI assistant (Claude, by Anthropic) was used as a **tutor**, for:
 
 - **Learning**: explaining the concepts (RAG, chunking, BM25 and TF-IDF, IoU and recall@k, tokens, chat templates, greedy decoding vs sampling), Python notions and error messages.
-- **Guidance and review**: the code in `src/` was written by the student. The assistant asked guiding questions, gave hints, and reviewed the code by pointing out bugs and edge cases as questions.
+- **Guidance and review**: the code in `src/` was written by the student. The assistant asked guiding questions, gave hints and reviewed the code by pointing out bugs and edge cases as questions.
 - **Measurements**: the assistant ran the experiments reported in the performance analysis (retrieval variants, prompt comparisons, timings) with the project's own functions, and helped reproduce the exam conditions.
 - **Writing**: the assistant reviewed and sometimes rephrased the docstrings written by the student, and drafted this README from the actual code and measured results. The README was then reviewed with the student.
