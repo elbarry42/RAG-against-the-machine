@@ -13,7 +13,7 @@ from .models import (
     RagDataset,
 )
 from .chunker import read_folder
-from .generator import read_chunk, load_qwen, build_prompt, generate
+from .cache import load_cache, save_cache, make_key
 from .bm25 import build_catalogue, save_catalogue, load_catalogue, retrieve
 
 
@@ -25,6 +25,7 @@ class CommandLineInterface:
         corpus_path: str = "data/raw",
         pkl_file_path: str = "data/processed/catalogue.pkl",
         max_chunk_size: int = 2000,
+        cache_path: str = "data/processed/cache.json",
     ) -> None:
         """Chunk the corpus and save the BM25 index to disk."""
         if (
@@ -46,6 +47,12 @@ class CommandLineInterface:
 
         index = build_catalogue(texts, sources)
         save_catalogue(index, sources, texts, pkl_file_path)
+
+        try:
+            Path(cache_path).unlink(missing_ok=True)
+        except OSError as e:
+            print(f"Error: Cannot delete the cache file {cache_path} ({e}).")
+            return None
 
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")
 
@@ -148,6 +155,7 @@ class CommandLineInterface:
         question: str,
         pkl_file_path: str = "data/processed/catalogue.pkl",
         k: int = 10,
+        cache_path: str = "data/processed/cache.json",
     ) -> str | None:
         """Retrieve the top-k chunks for a question and generate an answer."""
         if not isinstance(question, str):
@@ -157,6 +165,13 @@ class CommandLineInterface:
         if not isinstance(k, int) or k < 1:
             print(f"Error: k must be a positive integer, got {k}")
             return None
+
+        loaded_cache = load_cache(cache_path)
+        key = make_key(question, k)
+        content = loaded_cache.get(key)
+
+        if key in loaded_cache:
+            return content
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
@@ -171,6 +186,8 @@ class CommandLineInterface:
         if not results:
             print("No relevant chunk found for this question.")
             return None
+
+        from .generator import read_chunk, load_qwen, build_prompt, generate
 
         chunks_read = []
         try:
@@ -187,6 +204,9 @@ class CommandLineInterface:
 
         prompt_built = build_prompt(question, chunks_read)
         generated = generate(tokenizer, model, prompt_built)
+
+        loaded_cache[key] = generated
+        save_cache(loaded_cache, cache_path)
 
         return generated
 
@@ -210,6 +230,8 @@ class CommandLineInterface:
                 f"at {student_search_results_path} ({e})."
             )
             return None
+
+        from .generator import read_chunk, load_qwen, build_prompt, generate
 
         tokenizer, model = load_qwen()
 
