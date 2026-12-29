@@ -42,17 +42,25 @@ class CommandLineInterface:
         sources, texts = read_folder(corpus_path, max_chunk_size)
 
         if len(sources) == 0:
-            print(f"Error: no .py, .md or .txt file found in {corpus_path}.")
+            print(f"Error: no readable .py, .md, .txt file in {corpus_path}.")
             return None
 
         index = build_catalogue(texts, sources)
-        save_catalogue(index, sources, texts, pkl_file_path)
+        try:
+            save_catalogue(index, sources, texts, pkl_file_path)
+        except OSError as e:
+            print(
+                f"Error: cannot save the index to {pkl_file_path} ({e})."
+            )
+            return None
 
         try:
             Path(cache_path).unlink(missing_ok=True)
         except OSError as e:
-            print(f"Error: Cannot delete the cache file {cache_path} ({e}).")
-            return None
+            print(
+                "Warning: index saved, "
+                f"but cannot delete the old cache {cache_path} ({e})."
+            )
 
         print(f"Ingestion complete! Indices saved under {pkl_file_path}")
 
@@ -73,7 +81,7 @@ class CommandLineInterface:
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
-        except (OSError, EOFError, pickle.UnpicklingError) as e:
+        except (OSError, ValueError, EOFError, pickle.UnpicklingError) as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
                 "Run the index command first."
@@ -114,7 +122,7 @@ class CommandLineInterface:
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
-        except (OSError, EOFError, pickle.UnpicklingError) as e:
+        except (OSError, ValueError, EOFError, pickle.UnpicklingError) as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
                 "Run the index command first."
@@ -175,7 +183,7 @@ class CommandLineInterface:
 
         try:
             index, sources, _ = load_catalogue(pkl_file_path)
-        except (OSError, EOFError, pickle.UnpicklingError) as e:
+        except (OSError, ValueError, EOFError, pickle.UnpicklingError) as e:
             print(
                 f"Error: cannot read the index at {pkl_file_path} ({e}). "
                 "Run the index command first."
@@ -288,11 +296,9 @@ class CommandLineInterface:
                 dataset = RagDataset.model_validate_json(content2)
         except (OSError, ValidationError) as e:
             print(
-                "Error: cannot read the searched results "
-                f"at {student_search_results_path}."
+                f"Error: cannot read {student_search_results_path} or "
+                f"{dataset_path} ({e})"
             )
-            print(f"Error: Cannot read the dataset at {dataset_path}.")
-            print(e)
             return None
 
         if not dataset.rag_questions:

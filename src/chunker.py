@@ -76,7 +76,10 @@ def read_folder(
         if file.suffix not in (".md", ".txt", ".py"):
             continue
 
-        text = file.read_text(encoding="utf-8")
+        try:
+            text = file.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
 
         if file.suffix == ".py":
             pairs = cut_python_file(text, max_chunk_size)

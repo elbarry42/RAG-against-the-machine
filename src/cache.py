@@ -23,8 +23,8 @@ def save_cache(dictionary: dict[str, str], cache_path: str) -> None:
         Path(cache_path).parent.mkdir(parents=True, exist_ok=True)
         with open(cache_path, "w", encoding="utf-8") as file:
             json.dump(dictionary, file, indent=2)
-    except OSError:
-        print("impossible to open the file")
+    except OSError as e:
+        print(f"Warning: cannot write the cache to {cache_path} ({e}).")
 
 
 def make_key(question: str, k: int) -> str:

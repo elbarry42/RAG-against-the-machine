@@ -25,6 +25,9 @@ def calculate_recall(
     k: int,
 ) -> float:
     """Return the share of right sources found among the top-k retrieved."""
+    if not right_sources:
+        return 0.0
+
     result = 0
     for source in right_sources:
         for chunk in retrieved_sources[:k]:
