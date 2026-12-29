@@ -116,7 +116,7 @@ class CommandLineInterface:
             with open(dataset_path, "r", encoding="utf-8") as file:
                 content = file.read()
                 dataset = RagDataset.model_validate_json(content)
-        except (OSError, ValidationError) as e:
+        except (OSError, ValidationError, UnicodeDecodeError) as e:
             print(f"Error: cannot read the dataset at {dataset_path} ({e}).")
             return None
 
@@ -232,7 +232,7 @@ class CommandLineInterface:
             ) as file:
                 content = file.read()
                 searched = StudentSearchResults.model_validate_json(content)
-        except (OSError, ValidationError) as e:
+        except (OSError, ValidationError, UnicodeDecodeError) as e:
             print(
                 "Error: cannot read searched results "
                 f"at {student_search_results_path} ({e})."
@@ -294,7 +294,7 @@ class CommandLineInterface:
                 content2 = file2.read()
                 searched = StudentSearchResults.model_validate_json(content1)
                 dataset = RagDataset.model_validate_json(content2)
-        except (OSError, ValidationError) as e:
+        except (OSError, ValidationError, UnicodeDecodeError) as e:
             print(
                 f"Error: cannot read {student_search_results_path} or "
                 f"{dataset_path} ({e})"
